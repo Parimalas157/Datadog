@@ -1,0 +1,19 @@
+{
+ "web": [
+  "checkout",
+  "search",
+  "auth"
+ ],
+ "checkout": [
+  "payments",
+  "db"
+ ],
+ "payments": [
+  "db"
+ ],
+ "search": [
+  "db"
+ ],
+ "auth": [],
+ "db": []
+}

@@ -1,0 +1,28 @@
+services:
+  incident-rca:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8000
+      DB_PATH: /app/data/incidents.db
+    volumes:
+      - incident_data:/app/data
+      - ./backend/deps.json:/app/backend/deps.json:ro
+    restart: unless-stopped
+
+  mock-datadog:
+    build: .
+    profiles: ["mock"]
+    command: ["python", "-m", "uvicorn", "tests.mock_datadog:app", "--host", "0.0.0.0", "--port", "9000"]
+    environment:
+      MOCK_SCENARIO: bad_deploy
+    ports:
+      - "9000:9000"
+
+volumes:
+  incident_data:

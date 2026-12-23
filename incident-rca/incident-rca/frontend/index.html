@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>IncidentOps | Root-cause analysis</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2d;--panel2:#162338;--line:#26364b;--text:#e7edf5;--muted:#91a1b5;--accent:#67e8c1;--blue:#8eb8ff;--red:#ff7f8b;--amber:#f7c66b;--green:#73e0ad}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -15%,#1d3552 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;color:inherit}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.topbar{height:68px;padding:0 clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12;background:#0b1220cc;position:sticky;top:0;z-index:5;backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:11px}
+.brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#67e8c1,#72a9ff);display:grid;place-items:center;color:#0b1220;font-weight:900;font-size:19px}
+.brand-title{font-size:15px;font-weight:750;letter-spacing:.01em}
+.brand-sub{font-size:11px;color:var(--muted)}
+.top-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;color:var(--muted);font-size:11px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill.live{color:var(--green);border-color:#73e0ad55}
+.pill.live .dot{background:var(--green);box-shadow:0 0 10px #73e0ad88}
+.pill.link:hover{border-color:var(--blue);color:var(--text);text-decoration:none}
+main{max-width:1240px;margin:0 auto;padding:30px 22px 56px;display:grid;gap:18px}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding:6px 2px 4px}
+.eyebrow{color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.16em;font-weight:700}
+.hero h1{font-size:clamp(25px,4vw,38px);line-height:1.15;letter-spacing:-.04em;margin:8px 0}
+.hero p{margin:0;color:var(--muted);max-width:690px}
+.hero-note{font-size:11px;color:var(--muted);text-align:right;max-width:240px}
+.card{background:linear-gradient(145deg,#132035,#101a2a);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 14px 40px #00000012;min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.card h2{font-size:13px;margin:0;color:#dfe8f3;letter-spacing:.015em}
+.card-sub{font-size:11px;color:var(--muted);margin:3px 0 0}
+.step{color:#60748d;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.toolbar-left{min-width:0}
+.toolbar-right{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid #34465d;background:#18263a;color:#dce7f3;border-radius:8px;padding:8px 12px;font-size:12px;transition:.16s}
+.btn:hover{border-color:#79aafa;color:#fff;transform:translateY(-1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#082019;font-weight:750}
+.btn.danger{border-color:#ff7f8b60;color:var(--red);background:#281a28}
+.btn.danger:hover{border-color:var(--red);background:#3a1d2c}
+.btn.sm{padding:5px 9px;font-size:11px;border-radius:7px}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn:disabled{opacity:.55;cursor:wait;transform:none}
+.bench{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:11px}
+.bench-stat b{display:block;color:var(--text);font-size:15px}
+.bench-breakdown{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.bench-chip{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:10px;color:#c7d5e4;background:#0e1929}
+.source-note{margin-left:auto;color:var(--muted);font-size:10px}
+.dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:stretch}
+.filter{display:flex;gap:7px;align-items:center}
+.filter input,.chat-input,.notes-box,.status-select{background:#0b1422;border:1px solid #2b3b50;border-radius:8px;color:var(--text);outline:none;padding:8px 10px}
+.filter input{width:min(220px,45vw);font-size:12px}
+.filter input:focus,.chat-input:focus,.notes-box:focus,.status-select:focus{border-color:var(--blue);box-shadow:0 0 0 2px #8eb8ff20}
+.filter input::placeholder,.chat-input::placeholder,.notes-box::placeholder{color:#73849a}
+#feed{height:254px;overflow:auto;padding-right:4px;font:11px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+.row{display:grid;grid-template-columns:52px 63px minmax(70px,.7fr) minmax(100px,1.5fr);gap:8px;border-bottom:1px solid #ffffff0b;padding:7px 3px;color:#c5d1df}
+.row .time{color:#71849a}
+.row .sev{font-size:9px;font-weight:800;letter-spacing:.04em}
+.row .sev.critical{color:var(--red)}
+.row .sev.warn{color:var(--amber)}
+.row .svc-name{color:var(--blue);overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--muted);font:12px/1.6 inherit;padding:18px 4px}
+.svcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+.svc{border:1px solid #293a50;background:#0e1929;border-radius:10px;padding:10px 11px;min-width:0}
+.svc.hot{border-color:#ff7f8b70;background:#281a28}
+.svc.focused{box-shadow:0 0 0 2px var(--blue)}
+.svc-top{display:flex;justify-content:space-between;align-items:center;gap:7px}
+.svc-name{font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.svc-latency{font:12px ui-monospace,monospace;color:var(--muted);white-space:nowrap}
+.svc.hot .svc-latency{color:var(--red)}
+.svc svg{width:100%;height:34px;display:block;margin:7px 0 2px}
+.svc-meta{color:var(--muted);font-size:10px;display:flex;justify-content:space-between;gap:8px}
+.service-focus{border:0;background:none;color:var(--blue);padding:0;font-size:10px}
+.service-focus:hover{text-decoration:underline}
+.triage-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.85fr);gap:18px;align-items:start}
+.graph-wrap{background:#0b1422;border:1px solid #24354a;border-radius:10px;padding:10px;overflow:auto}
+.graph-wrap svg{display:block;width:100%;height:260px}
+.graph-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:10px;color:var(--muted)}
+.legend-item{display:inline-flex;align-items:center;gap:5px}
+.legend-swatch{width:9px;height:9px;border-radius:3px;display:inline-block}
+.incident-summary{border:1px solid #35526a;background:#102338;border-radius:10px;padding:13px;margin-bottom:14px}
+.incident-summary p{margin:5px 0 0;color:#c8d6e5}
+.incident-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
+.stats div{font-size:10px;color:var(--muted)}
+.stats b{display:block;font-size:19px;line-height:1.2;color:var(--text)}
+.ranking{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.rank{border:1px solid #293a50;border-radius:10px;padding:11px;background:#0e1929}
+.rank.selected{border-color:#8eb8ff88;background:#182943}
+.rank-head{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.rank small{color:var(--muted);font-size:10px}
+.bar{height:5px;background:#28394d;border-radius:5px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--accent));border-radius:5px}
+.comp-bar{display:flex;height:4px;border-radius:4px;overflow:hidden;background:#1f2e42;margin:6px 0 4px}
+.comp-timing{background:#8eb8ff}.comp-impact{background:#f7c66b}.comp-logs{background:#67e8c1}.comp-deploy{background:#ff7f8b}
+.comp-labels{display:flex;gap:8px;flex-wrap:wrap;font-size:9px;color:var(--muted);margin-bottom:5px}
+.fix{margin-top:13px;border-left:3px solid var(--green);padding:8px 12px;background:#73e0ad0b;color:#c9d8e6;font-size:12px}
+.fix b{color:var(--green)}
+.notes-wrap{margin-top:12px;border-top:1px solid #ffffff12;padding-top:12px}
+.notes-row{display:flex;gap:8px;align-items:flex-start;margin-top:6px}
+.notes-box{flex:1;min-height:58px;resize:vertical;font-size:12px}
+.status-select{padding:5px 8px;font-size:11px}
+.badge{display:inline-flex;align-items:center;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.04em;border:1px solid transparent}
+.badge.open{color:var(--red);background:#ff7f8b18;border-color:#ff7f8b45}
+.badge.acknowledged{color:var(--amber);background:#f7c66b18;border-color:#f7c66b45}
+.badge.resolved{color:var(--green);background:#73e0ad18;border-color:#73e0ad45}
+.badge.source{color:var(--blue);background:#8eb8ff14;border-color:#8eb8ff38}
+.history-list{display:grid;gap:8px;max-height:300px;overflow:auto;padding-right:2px}
+.hist-item{border:1px solid #26364b;background:#0e1929;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;transition:.14s}
+.hist-item:hover,.hist-item.active{border-color:#79aafa;background:#15253c}
+.hist-meta{min-width:0}
+.hist-title{font-size:12px;font-weight:650;color:#e0eaf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist-sub{font-size:10px;color:var(--muted);margin-top:2px}
+.hist-right{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.bottom-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:18px}
+.chat{height:270px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:3px 2px 10px}
+.bubble{max-width:92%;padding:10px 12px;border-radius:10px;font-size:12px;white-space:pre-wrap;line-height:1.6}
+.bubble.assistant{align-self:flex-start;background:#192a40;color:#d7e3ef;border:1px solid #2c4059}
+.bubble.user{align-self:flex-end;background:#173c3b;color:#d9fff3;border:1px solid #317365}
+.chat-form{display:flex;gap:8px;margin-top:10px}
+.chat-input{flex:1;min-width:0;font-size:12px}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin:2px 0 10px}
+.chip{background:#101b2a;color:#b8c7d8;border:1px solid #293a50;border-radius:999px;padding:5px 9px;font-size:10px}
+.chip:hover{border-color:#67e8c1;color:var(--accent)}
+.kb-table{width:100%;border-collapse:collapse;font-size:11px}
+.kb-table td{padding:8px 6px;border-bottom:1px solid #ffffff0c;vertical-align:top}
+.kb-table td:first-child{width:37%;font-weight:650;color:#d6e3f1}
+.kb-table td:last-child{color:var(--muted)}
+.kb-list{font-size:11px;color:var(--muted);padding-left:17px;margin:5px 0 10px}
+.kb-list li{padding:2px 0}
+.truth{color:var(--muted);font-size:10px;margin-top:12px}
+.footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;color:#718197;font-size:10px;padding:2px 3px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:920px){.dashboard-grid,.triage-grid,.bottom-grid{grid-template-columns:1fr}.hero{align-items:flex-start;flex-direction:column}.hero-note{text-align:left;max-width:none}.toolbar{flex-direction:column}.toolbar-right{justify-content:flex-start}.source-note{margin-left:0}}
+@media(max-width:540px){main{padding:20px 12px 40px}.topbar{padding:0 13px}.top-status{gap:5px}.top-status .pill{padding:4px 7px;font-size:9px}.brand-sub{display:none}.card{padding:14px}.filter{width:100%}.filter input{flex:1;width:100%}.row{grid-template-columns:43px 54px minmax(55px,.7fr) minmax(85px,1.3fr);gap:5px;font-size:10px}.stats{gap:13px}.notes-row{flex-direction:column}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">IO</div>
+    <div><div class="brand-title">IncidentOps</div><div class="brand-sub">Root-cause analysis workbench</div></div>
+  </div>
+  <div class="top-status">
+    <a class="pill link" href="/docs" target="_blank" rel="noopener">API Docs</a>
+    <span id="source" class="pill">DEMO DATA</span>
+    <span id="conn" class="pill"><i class="dot"></i>Connecting</span>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Observability · incident response</div>
+      <h1>Turn alert noise into a clear next step.</h1>
+      <p>Follow service health as events arrive, trace impact through the dependency graph, inspect the exact score breakdown, and persist postmortems.</p>
+    </div>
+    <div class="hero-note">Designed for an on-call engineer:<br>evidence first, action second.</div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="card-head" style="margin-bottom:10px">
+          <div>
+            <div class="step">01 · Run a scenario</div>
+            <h2 style="margin-top:4px">Practice an incident response</h2>
+            <p class="card-sub">Repeatable scenarios stream events to this dashboard over SSE and save to SQLite.</p>
+          </div>
+        </div>
+        <div class="btns" id="scenarioBtns">
+          <button class="btn" onclick="run('db_slow_query')">Slow database</button>
+          <button class="btn" onclick="run('bad_deploy')">Bad deployment</button>
+          <button class="btn" onclick="run('memory_leak')">Memory leak</button>
+          <button class="btn" onclick="run('cert_expired')">Expired certificate</button>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn" onclick="pullDD()">Analyze Datadog</button>
+        <button class="btn primary" onclick="evaluate()">Run benchmark</button>
+      </div>
+    </div>
+    <div id="bench" class="bench"><span>Demo scenarios are synthetic; Datadog analysis requires credentials.</span><span class="source-note" id="configNote"></span></div>
+    <div id="benchBreakdown" class="bench-breakdown"></div>
+  </section>
+
+  <section class="dashboard-grid">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="step">02 · Event stream</div>
+          <h2 style="margin-top:4px">Live alerts</h2>
+          <p class="card-sub" id="alertCount">Waiting for the first event</p>
+        </div>
+      </div>
+      <div id="feed" aria-live="polite"><div class="empty">Run a scenario to watch its alert stream arrive.</div></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="step">03 · Service health</div>
+          <h2 style="margin-top:4px">Latency by service</h2>
+          <p class="card-sub">Select a service card or graph node to focus the dashboard.</p>
+        </div>
+        <div class="filter">
+          <label class="sr-only" for="serviceSearch">Search services</label>
+          <input id="serviceSearch" type="search" list="serviceOptions" placeholder="Search services…">
+          <datalist id="serviceOptions"></datalist>
+          <button class="btn ghost" id="clearFilter" type="button">All</button>
+        </div>
+      </div>
+      <div id="serviceCount" class="card-sub" style="margin:-6px 0 10px">All services</div>
+      <div class="svcs" id="svcs"><div class="empty">Service telemetry will appear when an incident starts.</div></div>
+    </div>
+  </section>
+
+  <section class="triage-grid">
+    <div class="card" id="incident">
+      <div class="card-head">
+        <div>
+          <div class="step">04 · Evidence-led triage</div>
+          <h2 style="margin-top:4px">Root-cause analysis</h2>
+          <p class="card-sub">Ranked candidates show relative heuristic scores and exact signal contributions.</p>
+        </div>
+      </div>
+      <div class="empty">Trigger a scenario or pick a saved incident from history to see impacted services, evidence, and a suggested first response.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="step">Topology</div>
+          <h2 style="margin-top:4px">Service dependency graph</h2>
+          <p class="card-sub">Arrows point from caller to dependency. Click a node to focus.</p>
+        </div>
+      </div>
+      <div class="graph-wrap" id="depGraph"><div class="empty">Loading dependency graph…</div></div>
+      <div class="graph-legend">
+        <span class="legend-item"><i class="legend-swatch" style="background:#1c324a;border:1px solid #3c587a"></i>Healthy</span>
+        <span class="legend-item"><i class="legend-swatch" style="background:#40262b;border:1px solid #f7c66b"></i>Degraded</span>
+        <span class="legend-item"><i class="legend-swatch" style="background:#3e1a28;border:1px solid #ff7f8b"></i>Top root cause</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <div class="step">Persistence · SQLite</div>
+        <h2 style="margin-top:4px">Incident history</h2>
+        <p class="card-sub" id="historyCount">Loading saved incidents…</p>
+      </div>
+      <button class="btn sm ghost" type="button" onclick="loadHistory()">Refresh</button>
+    </div>
+    <div id="historyList" class="history-list"><div class="empty">No incidents recorded yet.</div></div>
+  </section>
+
+  <section class="bottom-grid">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="step">05 · Ask questions</div>
+          <h2 style="margin-top:4px">Incident &amp; interview copilot</h2>
+          <p class="card-sub">Grounded in this project; no external AI account required.</p>
+        </div>
+      </div>
+      <div class="chips">
+        <button class="chip" data-question="Give me a 60-second interview pitch">60-second interview pitch</button>
+        <button class="chip" data-question="How does root-cause scoring work?">Explain the scoring</button>
+        <button class="chip" data-question="Is this truly real-time?">Real-time vs demo</button>
+        <button class="chip" data-question="What should I do for the current incident?">Current incident</button>
+        <button class="chip" data-question="How does incident history work?">History &amp; export</button>
+      </div>
+      <div id="chat" class="chat" aria-live="polite"><div class="bubble assistant">Hi! I can explain the architecture, score breakdown, dependency graph, SQLite history, postmortem export, benchmark, and what is or isn't live. I can also help you practice an interview answer.</div></div>
+      <form id="chatForm" class="chat-form">
+        <label class="sr-only" for="chatInput">Ask the project copilot</label>
+        <input id="chatInput" class="chat-input" maxlength="500" placeholder="Ask about an incident or this project…">
+        <button class="btn primary" type="submit">Ask</button>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="step">Reference</div>
+          <h2 style="margin-top:4px">Incident patterns</h2>
+          <p class="card-sub">A compact runbook and observability knowledge base.</p>
+        </div>
+      </div>
+      <div id="kb" class="card-sub">Loading knowledge base…</div>
+    </div>
+  </section>
+  <footer class="footer">
+    <span>IncidentOps v2 · transparent triage, SQLite history, human-approved response</span>
+    <span>FastAPI · SSE · dependency graph · Datadog adapter</span>
+  </footer>
+</main>
+<script>
+const API = new URLSearchParams(location.search).get("api") || "";
+const $ = id => document.getElementById(id);
+const state = {
+  alerts: [],
+  series: {},
+  incident: null,
+  scenario: "",
+  runId: null,
+  services: [],
+  deps: {},
+  history: [],
+};
+const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const selectedService = () => $("serviceSearch").value.trim().toLowerCase();
+
+async function request(path, options) {
+  const response = await fetch(API + path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+  return data;
+}
+
+const es = new EventSource(API + "/api/stream");
+es.onopen = () => { $("conn").innerHTML = '<i class="dot"></i>Connected'; $("conn").className = "pill live"; };
+es.onerror = () => { $("conn").innerHTML = '<i class="dot"></i>Reconnecting'; $("conn").className = "pill"; };
+es.onmessage = event => {
+  try {
+    const data = JSON.parse(event.data);
+    if (data.type === "start") onStart(data);
+    else if (data.type === "alert") onAlert(data);
+    else if (data.type === "incident") onIncident(data);
+    else if (data.type === "healthy") showHealthy();
+    else if (data.type === "error") { $("alertCount").textContent = `Stream error: ${data.message || "unknown"}`; }
+  } catch (error) {
+    $("alertCount").textContent = "Received an unreadable event from the stream.";
+  }
+};
+
+function run(name) {
+  request("/api/simulate/" + encodeURIComponent(name), { method: "POST" })
+    .catch(error => { $("alertCount").textContent = error.message; });
+}
+
+function onStart(event) {
+  state.alerts = [];
+  state.series = event.series || {};
+  state.incident = null;
+  state.scenario = event.scenario || "";
+  state.runId = event.run_id ?? null;
+  if (event.deps) state.deps = event.deps;
+  const isDatadog = event.source === "datadog" || state.scenario === "live_datadog";
+  $("source").textContent = isDatadog ? "DATADOG SNAPSHOT" : (event.source === "custom" ? "CUSTOM TELEMETRY" : "SYNTHETIC DEMO");
+  $("alertCount").textContent = isDatadog ? "Streaming fetched Datadog events" : "Streaming incident events";
+  $("feed").replaceChildren();
+  $("incident").innerHTML = '<div class="card-head"><div><div class="step">04 · Evidence-led triage</div><h2 style="margin-top:4px">Root-cause analysis</h2></div></div><div class="empty">Analyzing telemetry and waiting for the event stream…</div>';
+  renderDashboard();
+}
+
+function onAlert(alert) {
+  if (state.runId !== null && alert.run_id !== undefined && alert.run_id !== state.runId) return;
+  state.alerts.push(alert);
+  renderAlerts();
+}
+
+function onIncident(incident) {
+  if (state.runId !== null && incident.run_id !== undefined && incident.run_id !== state.runId) return;
+  state.incident = incident;
+  if (incident.deps) state.deps = incident.deps;
+  renderDashboard();
+  loadHistory();
+}
+
+function focusService(name) {
+  $("serviceSearch").value = name;
+  renderDashboard();
+}
+
+function renderServices() {
+  const container = $("svcs");
+  const filter = selectedService();
+  const entries = Object.entries(state.series).filter(([name]) => name.toLowerCase().includes(filter));
+  $("serviceCount").textContent = filter
+    ? `${entries.length} service${entries.length === 1 ? "" : "s"} matching “${$("serviceSearch").value.trim()}”`
+    : (Object.keys(state.series).length ? `${Object.keys(state.series).length} services · select a service to focus` : "All services");
+  container.replaceChildren();
+  if (!entries.length) {
+    container.innerHTML = `<div class="empty">${Object.keys(state.series).length ? "No services match this search. Clear it to see all services." : "Service telemetry will appear when an incident starts."}</div>`;
+    return;
+  }
+  for (const [service, values] of entries) {
+    const card = document.createElement("article");
+    const baseLen = Math.min(30, Math.max(1, Math.floor(values.length / 2)));
+    const base = values.slice(0, baseLen).reduce((sum, value) => sum + value, 0) / baseLen;
+    const hot = values.length && values[values.length - 1] > base * 1.5;
+    const isFocused = filter && service.toLowerCase() === filter;
+    const low = Math.min(...values), high = Math.max(...values);
+    const points = values.map((value, index) => `${index * 100 / Math.max(values.length - 1, 1)},${33 - (value - low) / (high - low || 1) * 30}`).join(" ");
+    card.className = "svc" + (hot ? " hot" : "") + (isFocused ? " focused" : "");
+    card.innerHTML = `<div class="svc-top"><span class="svc-name">${escapeHTML(service)}</span><span class="svc-latency">${Math.round(values[values.length - 1] || 0)} ms</span></div>
+      <svg viewBox="0 0 100 36" preserveAspectRatio="none" role="img" aria-label="${escapeHTML(service)} latency trend"><polyline points="${points}" fill="none" stroke="${hot ? "var(--red)" : "var(--green)"}" stroke-width="1.7" vector-effect="non-scaling-stroke"/></svg>
+      <div class="svc-meta"><span>${hot ? "Elevated latency" : "Within baseline"}</span><button class="service-focus" type="button">Focus service</button></div>`;
+    card.querySelector(".service-focus").addEventListener("click", () => focusService(service));
+    container.appendChild(card);
+  }
+}
+
+function renderAlerts() {
+  const container = $("feed");
+  const filter = selectedService();
+  const alerts = state.alerts.filter(alert => !filter || String(alert.service).toLowerCase().includes(filter));
+  $("alertCount").textContent = `${alerts.length} of ${state.alerts.length} alerts shown${filter ? ` · ${$("serviceSearch").value.trim()}` : ""}`;
+  container.replaceChildren();
+  if (!alerts.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = state.alerts.length ? "No alerts match this service." : "Run a scenario to watch its alert stream arrive.";
+    container.appendChild(empty);
+    return;
+  }
+  for (const alert of [...alerts].reverse()) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<span class="time">min ${escapeHTML(alert.t)}</span><span class="sev ${alert.severity === "critical" ? "critical" : "warn"}">${escapeHTML(String(alert.severity || "warn").toUpperCase())}</span><span class="svc-name">${escapeHTML(alert.service)}</span><span>${escapeHTML(alert.monitor)}</span>`;
+    container.appendChild(row);
+  }
+}
+
+function renderGraph() {
+  const wrap = $("depGraph");
+  const deps = state.deps || {};
+  const nodes = Object.keys(deps);
+  if (!nodes.length) {
+    wrap.innerHTML = '<div class="empty">No services configured in deps.json.</div>';
+    return;
+  }
+  // Compute topological depth (longest path from roots with no incoming edges)
+  const incoming = Object.fromEntries(nodes.map(n => [n, 0]));
+  for (const [src, targets] of Object.entries(deps)) {
+    for (const t of targets || []) {
+      if (t in incoming) incoming[t] += 1;
+    }
+  }
+  const depth = {};
+  const memoDepth = (node, stack = new Set()) => {
+    if (node in depth) return depth[node];
+    if (stack.has(node)) return 0;
+    stack.add(node);
+    const parents = nodes.filter(p => (deps[p] || []).includes(node));
+    const d = parents.length ? Math.max(...parents.map(p => memoDepth(p, stack) + 1)) : 0;
+    stack.delete(node);
+    depth[node] = d;
+    return d;
+  };
+  nodes.forEach(n => memoDepth(n));
+  const layers = {};
+  for (const n of nodes) {
+    layers[depth[n]] = layers[depth[n]] || [];
+    layers[depth[n]].push(n);
+  }
+  const maxDepth = Math.max(...Object.keys(layers).map(Number));
+  const width = 420;
+  const height = 260;
+  const coords = {};
+  for (let d = 0; d <= maxDepth; d++) {
+    const group = (layers[d] || []).sort();
+    const y = maxDepth === 0 ? height / 2 : 34 + (d / maxDepth) * (height - 68);
+    group.forEach((n, idx) => {
+      const x = (width / (group.length + 1)) * (idx + 1);
+      coords[n] = { x, y };
+    });
+  }
+
+  const affected = new Set(state.incident?.affected || []);
+  const topRoot = state.incident?.ranking?.[0]?.service || null;
+  const filter = selectedService();
+
+  const edgesSvg = [];
+  for (const [src, targets] of Object.entries(deps)) {
+    for (const tgt of targets || []) {
+      if (!coords[src] || !coords[tgt]) continue;
+      const a = coords[src], b = coords[tgt];
+      const hotEdge = affected.has(src) && affected.has(tgt);
+      edgesSvg.push(`<line x1="${a.x}" y1="${a.y + 16}" x2="${b.x}" y2="${b.y - 16}" stroke="${hotEdge ? "#ff7f8b" : "#3a506d"}" stroke-width="${hotEdge ? "2" : "1.3"}" marker-end="url(#${hotEdge ? "arrowHot" : "arrow"})" opacity="${hotEdge ? "0.95" : "0.7"}" />`);
+    }
+  }
+
+  const nodesSvg = nodes.map(n => {
+    const { x, y } = coords[n];
+    const isRoot = n === topRoot;
+    const isAffected = affected.has(n);
+    const isFocused = filter && n.toLowerCase() === filter;
+    const fill = isRoot ? "#3e1a28" : (isAffected ? "#3a291f" : "#15253c");
+    const stroke = isFocused ? "#8eb8ff" : (isRoot ? "#ff7f8b" : (isAffected ? "#f7c66b" : "#3c587a"));
+    const labelColor = isRoot ? "#ffd6db" : (isAffected ? "#ffe9bc" : "#dce8f5");
+    return `<g class="graph-node" data-service="${escapeHTML(n)}" style="cursor:pointer">
+      <rect x="${x - 42}" y="${y - 16}" width="84" height="32" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${isFocused || isRoot ? "2.2" : "1.4"}" />
+      <text x="${x}" y="${y + 4}" text-anchor="middle" fill="${labelColor}" font-size="11" font-weight="650">${escapeHTML(n)}</text>
+    </g>`;
+  }).join("");
+
+  wrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Service dependency graph">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4f698c"/></marker>
+      <marker id="arrowHot" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ff7f8b"/></marker>
+    </defs>
+    ${edgesSvg.join("")}
+    ${nodesSvg}
+  </svg>`;
+
+  wrap.querySelectorAll(".graph-node").forEach(el => {
+    el.addEventListener("click", () => focusService(el.dataset.service));
+  });
+}
+
+function renderIncident() {
+  const result = state.incident;
+  if (!result) return;
+  const filter = selectedService();
+  const ranking = (result.ranking || []).map((item, index) => {
+    const score = Math.max(0, Math.min(100, Number(item.probability) || 0));
+    const isFocused = filter && String(item.service).toLowerCase().includes(filter);
+    const comp = item.components || {};
+    const cTotal = (Number(comp.timing) || 0) + (Number(comp.impact) || 0) + (Number(comp.logs) || 0) + (Number(comp.deploy) || 0) || 1;
+    const compHtml = item.components ? `
+      <div class="comp-bar" title="Score breakdown">
+        <span class="comp-timing" style="width:${(Number(comp.timing)||0)/cTotal*100}%"></span>
+        <span class="comp-impact" style="width:${(Number(comp.impact)||0)/cTotal*100}%"></span>
+        <span class="comp-logs" style="width:${(Number(comp.logs)||0)/cTotal*100}%"></span>
+        <span class="comp-deploy" style="width:${(Number(comp.deploy)||0)/cTotal*100}%"></span>
+      </div>
+      <div class="comp-labels">
+        <span>time ${(Number(comp.timing)||0).toFixed(2)}</span>
+        <span>impact ${(Number(comp.impact)||0).toFixed(2)}</span>
+        <span>logs ${(Number(comp.logs)||0).toFixed(2)}</span>
+        <span>deploy ${(Number(comp.deploy)||0).toFixed(2)}</span>
+      </div>` : "";
+    return `<article class="rank ${isFocused ? "selected" : ""}">
+      <div class="rank-head"><b>${index + 1}. ${escapeHTML(item.service)}</b><small>${score.toFixed(1)}% relative score</small></div>
+      <div class="bar"><i style="width:${score}%"></i></div>
+      ${compHtml}
+      <small>${escapeHTML(item.category || "No matching category")} · ${escapeHTML((item.evidence || []).join(" · ") || "No strong evidence")}</small>
+    </article>`;
+  }).join("");
+
+  const id = result.id;
+  const status = result.status || "open";
+  const controls = id ? `
+    <div class="incident-actions">
+      <span class="badge ${escapeHTML(status)}">${escapeHTML(status)}</span>
+      <span class="badge source">${escapeHTML(result.source || "synthetic")}</span>
+      <select class="status-select" id="incidentStatus" aria-label="Incident status">
+        <option value="open" ${status === "open" ? "selected" : ""}>Open</option>
+        <option value="acknowledged" ${status === "acknowledged" ? "selected" : ""}>Acknowledged</option>
+        <option value="resolved" ${status === "resolved" ? "selected" : ""}>Resolved</option>
+      </select>
+      <a class="btn sm ghost" href="${API}/api/incidents/${encodeURIComponent(id)}/export?format=md">Export MD</a>
+      <a class="btn sm ghost" href="${API}/api/incidents/${encodeURIComponent(id)}/export?format=json">Export JSON</a>
+      <button class="btn sm danger" type="button" id="deleteIncidentBtn">Delete</button>
+    </div>` : "";
+
+  const notesBlock = id ? `
+    <div class="notes-wrap">
+      <div class="step">Operator notes</div>
+      <div class="notes-row">
+        <textarea class="notes-box" id="incidentNotes" placeholder="Record mitigation steps, owners, or follow-up tickets…">${escapeHTML(result.notes || "")}</textarea>
+        <button class="btn sm primary" type="button" id="saveNotesBtn">Save</button>
+      </div>
+      <div class="card-sub" id="notesStatus"></div>
+    </div>` : "";
+
+  const groundTruth = result.truth
+    ? `<p class="truth">Synthetic validation · expected cause: <b>${escapeHTML(result.truth)}</b> · ${result.ranking[0].service === result.truth ? "top candidate matched" : "top candidate did not match"}</p>`
+    : '<p class="truth">Verify recommendations against live dashboards and logs before acting.</p>';
+
+  $("incident").innerHTML = `
+    <div class="card-head">
+      <div>
+        <div class="step">04 · Evidence-led triage</div>
+        <h2 style="margin-top:4px">Root-cause analysis ${id ? `<span class="card-sub">· #${escapeHTML(id)}</span>` : ""}</h2>
+        <p class="card-sub">Candidates are ranked across all affected services; search focus is highlighted.</p>
+      </div>
+    </div>
+    ${controls}
+    <div class="stats">
+      <div><b>${Number(result.alerts_total) || 0}</b>alerts received</div>
+      <div><b>${Number(result.alerts_grouped) || 0}</b>alerts grouped</div>
+      <div><b>${Number(result.suppressed) || 0}</b>noise suppressed</div>
+      <div><b>${(result.affected || []).length}</b>services affected</div>
+    </div>
+    <div class="incident-summary"><b>Incident summary</b><p>${escapeHTML(result.summary)}</p></div>
+    <div class="ranking">${ranking}</div>
+    <div class="fix"><b>Suggested first response</b><br>${escapeHTML(result.fix)}</div>
+    ${notesBlock}
+    ${groundTruth}`;
+
+  if (id) {
+    $("incidentStatus").addEventListener("change", async e => {
+      try {
+        const updated = await request(`/api/incidents/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: e.target.value }),
+        });
+        state.incident = updated;
+        renderIncident();
+        loadHistory();
+      } catch (error) {
+        $("notesStatus").textContent = error.message;
+      }
+    });
+    $("saveNotesBtn").addEventListener("click", async () => {
+      try {
+        const updated = await request(`/api/incidents/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notes: $("incidentNotes").value }),
+        });
+        state.incident = updated;
+        $("notesStatus").textContent = "Notes saved.";
+        loadHistory();
+      } catch (error) {
+        $("notesStatus").textContent = error.message;
+      }
+    });
+    $("deleteIncidentBtn").addEventListener("click", async () => {
+      try {
+        await request(`/api/incidents/${encodeURIComponent(id)}`, { method: "DELETE" });
+        state.incident = null;
+        $("incident").innerHTML = '<div class="card-head"><div><div class="step">04 · Evidence-led triage</div><h2 style="margin-top:4px">Root-cause analysis</h2></div></div><div class="empty">Incident deleted. Run a new scenario or choose another from history.</div>';
+        renderGraph();
+        loadHistory();
+      } catch (error) {
+        $("notesStatus").textContent = error.message;
+      }
+    });
+  }
+}
+
+function renderHistory() {
+  const list = $("historyList");
+  const items = state.history || [];
+  $("historyCount").textContent = items.length ? `${items.length} saved incident${items.length === 1 ? "" : "s"} · click any item to inspect` : "No saved incidents yet";
+  if (!items.length) {
+    list.innerHTML = '<div class="empty">Run a scenario to persist your first incident in SQLite.</div>';
+    return;
+  }
+  list.replaceChildren();
+  for (const item of items) {
+    const el = document.createElement("div");
+    el.className = "hist-item" + (state.incident && state.incident.id === item.id ? " active" : "");
+    const top = item.ranking?.[0] || { service: "unknown", probability: 0 };
+    const created = item.created_at ? new Date(item.created_at).toLocaleString() : "";
+    el.innerHTML = `
+      <div class="hist-meta">
+        <div class="hist-title">${escapeHTML(item.category)} · ${escapeHTML(top.service)} (${Number(top.probability).toFixed(1)}%)</div>
+        <div class="hist-sub">#${escapeHTML(item.id)} · ${escapeHTML(created)} · ${Number(item.alerts_grouped) || 0} grouped / ${Number(item.suppressed) || 0} suppressed</div>
+      </div>
+      <div class="hist-right">
+        <span class="badge source">${escapeHTML(item.source || "synthetic")}</span>
+        <span class="badge ${escapeHTML(item.status || "open")}">${escapeHTML(item.status || "open")}</span>
+      </div>`;
+    el.addEventListener("click", () => {
+      state.incident = item;
+      if (item.deps) state.deps = item.deps;
+      $("source").textContent = item.source === "datadog" ? "DATADOG SNAPSHOT" : (item.source === "custom" ? "CUSTOM TELEMETRY" : "SAVED INCIDENT");
+      renderIncident();
+      renderGraph();
+      renderHistory();
+      $("incident").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    list.appendChild(el);
+  }
+}
+
+function renderDashboard() {
+  renderServices();
+  renderAlerts();
+  renderIncident();
+  renderGraph();
+  renderHistory();
+}
+
+function showHealthy() {
+  $("incident").innerHTML = '<div class="card-head"><div><div class="step">04 · Evidence-led triage</div><h2 style="margin-top:4px">Root-cause analysis</h2></div></div><div class="empty">No anomalies detected. Services appear healthy in this data set.</div>';
+}
+
+$("serviceSearch").addEventListener("input", renderDashboard);
+$("clearFilter").addEventListener("click", () => { $("serviceSearch").value = ""; renderDashboard(); });
+
+async function loadServices() {
+  try {
+    const result = await request("/api/services");
+    state.services = result.services || [];
+    state.deps = result.deps || {};
+    $("serviceOptions").innerHTML = state.services.map(service => `<option value="${escapeHTML(service.name)}"></option>`).join("");
+    renderGraph();
+  } catch (error) {
+    $("configNote").textContent = `Service list unavailable: ${error.message}`;
+  }
+}
+
+async function loadConfig() {
+  try {
+    const config = await request("/api/config");
+    $("configNote").textContent = config.datadog_configured
+      ? `Datadog credentials detected · ${config.services_count} services`
+      : `Datadog credentials not configured · ${config.services_count} services`;
+  } catch (error) {
+    $("configNote").textContent = `Configuration unavailable: ${error.message}`;
+  }
+}
+
+async function loadHistory() {
+  try {
+    state.history = await request("/api/incidents?limit=20");
+    renderHistory();
+  } catch (error) {
+    $("historyCount").textContent = `Could not load history: ${error.message}`;
+  }
+}
+
+async function loadKB() {
+  try {
+    const data = await request("/api/knowledge");
+    const incidents = data.incidents.map(item => `<tr><td>${escapeHTML(item.incident)}</td><td>${escapeHTML(item.root_cause)}</td></tr>`).join("");
+    const problems = Object.entries(data.problems).map(([group, items]) => `<p class="card-sub"><b>${escapeHTML(group)}</b></p><ul class="kb-list">${items.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>`).join("");
+    $("kb").innerHTML = `<table class="kb-table"><tbody>${incidents}</tbody></table>${problems}`;
+  } catch (error) {
+    $("kb").textContent = `Could not load the knowledge base: ${error.message}`;
+  }
+}
+
+async function pullDD() {
+  $("configNote").textContent = "Contacting Datadog…";
+  try {
+    const result = await request("/api/datadog/analyze", { method: "POST" });
+    $("configNote").textContent = `Datadog snapshot fetched · ${result.alerts} active alerts`;
+  } catch (error) {
+    $("configNote").textContent = error.message;
+  }
+}
+
+async function evaluate() {
+  $("bench").textContent = "Running seeded scenario benchmark…";
+  $("benchBreakdown").replaceChildren();
+  try {
+    const result = await request("/api/evaluate");
+    $("bench").innerHTML = `
+      <span class="bench-stat"><b>${result.top1_accuracy_pct}%</b>top-1 accuracy</span>
+      <span class="bench-stat"><b>${result.avg_alerts_per_incident}</b>avg. alerts / incident</span>
+      <span class="bench-stat"><b>${result.noise_suppressed_pct}%</b>alert noise suppressed</span>
+      <span class="bench-stat"><b>${result.runs}</b>seeded runs</span>
+      <span class="source-note">Synthetic scenarios only—not a production accuracy claim.</span>`;
+    if (result.by_scenario) {
+      $("benchBreakdown").innerHTML = Object.values(result.by_scenario)
+        .map(s => `<span class="bench-chip">${escapeHTML(s.label)}: ${s.top1_accuracy_pct}% top-1 · ${s.noise_suppressed_pct}% noise cut</span>`)
+        .join("");
+    }
+  } catch (error) {
+    $("bench").textContent = `Benchmark failed: ${error.message}`;
+  }
+}
+
+function addBubble(text, type) {
+  const bubble = document.createElement("div");
+  bubble.className = `bubble ${type}`;
+  bubble.textContent = text;
+  $("chat").appendChild(bubble);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+async function askAssistant(question) {
+  const message = question.trim();
+  if (!message) return;
+  addBubble(message, "user");
+  $("chatInput").value = "";
+  const button = $("chatForm").querySelector("button");
+  button.disabled = true;
+  try {
+    const result = await request("/api/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, service: $("serviceSearch").value.trim() || null })
+    });
+    addBubble(result.answer, "assistant");
+  } catch (error) {
+    addBubble(`I couldn't answer that: ${error.message}`, "assistant");
+  } finally {
+    button.disabled = false;
+    $("chatInput").focus();
+  }
+}
+
+$("chatForm").addEventListener("submit", event => {
+  event.preventDefault();
+  askAssistant($("chatInput").value);
+});
+document.querySelectorAll("[data-question]").forEach(button => button.addEventListener("click", () => askAssistant(button.dataset.question)));
+
+loadServices();
+loadConfig();
+loadHistory();
+loadKB();
+</script>
+</body>
+</html>
